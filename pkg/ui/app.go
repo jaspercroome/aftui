@@ -9,11 +9,13 @@ import (
 // Model represents the Bubble Tea application model for the TUI visualizer.
 // It embeds the grid and renderer, and manages terminal dimensions.
 type Model struct {
-	grid       *MagnitudeGrid
-	renderer   *Renderer
-	width      int
-	height     int
-	shouldQuit bool
+	grid          *MagnitudeGrid
+	renderer      *Renderer
+	width         int
+	height        int
+	shouldQuit    bool
+	frameSkip     int // Number of ticks to skip before rendering (for frame rate control)
+	tickCounter   int // Current tick count
 }
 
 // NewModel creates a new TUI application model with its own grid.
@@ -64,7 +66,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tickMsg:
-		// Refresh display on tick
+		// Frame skip logic: increment counter and check if we should render
+		// This allows graceful degradation on slower systems
+		m.tickCounter++
+		if m.frameSkip > 0 && m.tickCounter%m.frameSkip != 0 {
+			// Skip this render, schedule next tick
+			return m, tick()
+		}
+		// Reset counter for next cycle
+		m.tickCounter = 0
 		return m, tick()
 	}
 
@@ -87,6 +97,21 @@ func (m *Model) Grid() *MagnitudeGrid {
 
 // tickMsg is an internal message type used for refresh ticks.
 type tickMsg struct{}
+
+// SetFrameSkip configures frame skipping for adaptive frame rate control.
+// For example, frameSkip=2 means render every 2nd frame (30fps instead of 60fps).
+// This allows graceful degradation on slower systems.
+func (m *Model) SetFrameSkip(frameSkip int) {
+	if frameSkip < 0 {
+		frameSkip = 0
+	}
+	m.frameSkip = frameSkip
+}
+
+// GetFrameSkip returns the current frame skip setting.
+func (m *Model) GetFrameSkip() int {
+	return m.frameSkip
+}
 
 // tick returns a command that sends a tickMsg after 16.67ms (60 Hz refresh rate).
 func tick() tea.Cmd {
